@@ -1,0 +1,29 @@
+# About Grain Intelligence
+
+Grain Intelligence is a digital platform designed to support the grain ecosystem by bringing useful tools and information together for farmers, sellers and buyers.
+
+## What the platform offers
+
+- **Marketplace:** Explore grain listings and connect buyers with sellers.
+- **Market intelligence:** Review imported mandi price information to support better-informed decisions.
+- **Grain health and disease detection:** Access tools intended to help assess grain condition and identify possible issues.
+- **Storage and environmental monitoring:** Bring storage-related information and environmental readings into one workspace.
+- **Quality certificates:** View and manage quality-certificate information associated with grain listings.
+- **AI assistant:** Ask questions about marketplace listings, available market prices and seller inquiries. The assistant uses live platform data tools where relevant.
+
+## Important note
+
+Information and AI-generated assessments are provided to support decision-making. They do not replace laboratory testing, official inspections, professional advice or legally required certifications. Market information depends on the data imported into the platform.
+
+## Student Innovation Team -- PM SHRI KENDRIYA VIDYALAYA PUSHP VIHAR
+
+Frontend Developer -- Divyanshu Kumar
+Backend ML Developer -- Alok Singh
+Backend Statistical Developer -- Naitik Bhapkar
+Shelly -- UI & Graphics Designer
+Samad -- User Experience Analyst
+
+## Project Mentors
+
+Mrs. Meena Gupta -- PGT Computer Science
+Mrs. Aarti Arora -- Project Guide

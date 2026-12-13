@@ -1,0 +1,43 @@
+.env
+.env.*
+!.env.example
+
+backend/.env
+backend/venv/
+backend/.venv/
+**/__pycache__/
+**/*.pyc
+
+frontend/node_modules/
+frontend/dist/
+
+venv/
+.venv/
+node_modules/
+dist/
+
+*.log
+.DS_Store
+.idea/
+.vscode/
+
+# Database backups
+*.dump
+*.backup
+*.sql
+
+# Local API testing artifacts
+backend/datagov_response.json
+
+# Private project notes and generated listings
+PROJECT_CONTEXT.md
+folder_structure.txt
+
+test.db
+backend/test.db
+
+# Automated test databases
+grain_test.db
+
+# Local API diagnostic scripts
+backend/test_datagov.py
