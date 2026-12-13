@@ -1,0 +1,8 @@
+﻿{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://grain-intelligence.onrender.com/api/:path*"
+    }
+  ]
+}
