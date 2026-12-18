@@ -5,7 +5,10 @@ const months = ['Jan','Feb','Mar','Apr','May','Jun']
 export const MODULES: Record<string, Cfg> = {
   grainHealth: { source: 'demo', stats: [['Batches', '12'], ['Healthy', '9'], ['Watch', '2'], ['High risk', '1']],
     table: { title: 'Batches', cols: ['Batch', 'Grain', 'Moisture', 'Status'], rows: [['B-1027', 'Maize', '12.8%', 'Healthy'], ['B-1038', 'Rice', '13.9%', 'Watch'], ['B-1042', 'Wheat', '14.6%', 'High risk']] } },
-  diseaseDetection: { source: 'demo', upload: true, note: 'Demo model mode: image upload only. No disease or defect results are produced until a trained model is connected.',
+  diseaseDetection: {
+  source: 'predicted',
+  upload: true,
+  note: 'Plant-leaf screening uses the CyberLeaf MobileNetV2 model. Predictions are experimental and are not confirmed diagnoses. Harvested-grain inspection is not yet supported.',
     table: { title: 'Inspection history', cols: ['Date', 'Batch', 'Result', 'Mode'], rows: [['No inspections yet', '', '', '']] } },
   environment: { source: 'simulated', note: 'Simulated sensor feed. Physical ESP32 readings will be labelled "Live" once MQTT is connected.',
     stats: [['Temperature', '27.4 °C'], ['Humidity', '66 %'], ['Grain moisture', '13.2 %'], ['Sensors online', '4 / 5']],

@@ -48,10 +48,30 @@ from app.chatbot.tools import run_tool
 from app.database.session import SessionLocal
 from app.models.models import User
 
-def test_disease_demo_never_fabricates():
+def test_disease_model_returns_screening_result():
     ok, buf = cv2.imencode(".png", np.random.randint(0, 255, (300, 300, 3), dtype=np.uint8))
-    r = c.post("/api/disease-detection/analyze", files={"file": ("g.png", buf.tobytes(), "image/png")}, data={"grain_type": "Wheat"}, headers=token("f@x.com", "farmer"))
-    assert r.status_code == 200 and r.json()["prediction"] is None and r.json()["mode"] == "demo"
+    assert ok
+
+    r = c.post(
+        "/api/disease-detection/analyze",
+        files={"file": ("g.png", buf.tobytes(), "image/png")},
+        data={"grain_type": "Wheat"},
+        headers=token("f@x.com", "farmer"),
+    )
+
+    assert r.status_code == 200
+    result = r.json()
+
+    assert result["mode"] == "trained"
+    assert result["status"] in {"screened", "crop_mismatch"}
+    assert len(result["top_predictions"]) == 3
+    assert result["score_interpretation"]
+    assert result["message"]
+    assert (
+        result["prediction"] is None
+        if result["status"] == "crop_mismatch"
+        else result["prediction"] is not None
+    )
 
 def test_non_image_rejected_and_buyer_blocked():
     h = token("f2@x.com", "farmer")
