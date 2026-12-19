@@ -1,16 +1,15 @@
-
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     database_url: str
-    secret_key: str  # Required; never hardcode.
+    secret_key: str
 
     access_token_minutes: int = 60
     cors_origins: str = "http://localhost:5173"
 
-    openai_api_key: str = ""
-    openai_model: str = "gpt-4o-mini"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.8-flash"
 
     # Existing data.gov.in integration
     data_gov_api_key: str = ""
