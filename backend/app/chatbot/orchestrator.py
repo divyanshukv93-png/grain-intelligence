@@ -1,3 +1,5 @@
+
+import asyncio
 import json
 
 import httpx
@@ -16,9 +18,13 @@ SYSTEM = (
     "If a tool returns nothing, say so. AI assessments are not laboratory certifications."
 )
 
+FALLBACK_MODEL = "gemini-3.5-flash-lite"
+MAX_RETRIES = 3
+MAX_TOOL_ROUNDS = 5
+RETRYABLE_STATUSES = {500, 502, 503, 504}
+
 
 def _gemini_schema(schema: dict) -> dict:
-    """Convert the existing JSON schema into Gemini's schema format."""
     if not isinstance(schema, dict):
         return {}
 
@@ -67,6 +73,80 @@ def _build_gemini_tools() -> list:
 GEMINI_TOOLS = _build_gemini_tools()
 
 
+def _api_error(response: httpx.Response) -> str:
+    try:
+        return (
+            response.json()
+            .get("error", {})
+            .get("message")
+            or "Gemini API request failed."
+        )
+    except (ValueError, AttributeError):
+        return "Gemini API request failed."
+
+
+async def _generate_with_fallback(
+    client: httpx.AsyncClient,
+    headers: dict,
+    request_body: dict,
+    primary_model: str,
+) -> tuple[dict, str]:
+
+    models = list(dict.fromkeys([
+        primary_model,
+        FALLBACK_MODEL,
+    ]))
+
+    last_error = None
+
+    for model in models:
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/"
+            f"models/{model}:generateContent"
+        )
+
+        for attempt in range(MAX_RETRIES):
+            try:
+                response = await client.post(
+                    url,
+                    headers=headers,
+                    json=request_body,
+                )
+
+                if response.is_success:
+                    try:
+                        return response.json(), model
+                    except ValueError:
+                        raise HTTPException(
+                            503,
+                            "Gemini returned an invalid response."
+                        )
+
+                if response.status_code not in RETRYABLE_STATUSES:
+                    raise HTTPException(
+                        response.status_code,
+                        _api_error(response),
+                    )
+
+                last_error = _api_error(response)
+
+            except httpx.TimeoutException:
+                last_error = "Gemini request timed out."
+
+            except httpx.RequestError:
+                last_error = "Could not connect to Gemini."
+
+            if attempt < MAX_RETRIES - 1:
+                await asyncio.sleep(2 ** attempt)
+
+    raise HTTPException(
+        503,
+        "The Gemini service is temporarily overloaded. "
+        "Automatic retries and the fallback model were unsuccessful. "
+        "Please try again shortly."
+    )
+
+
 async def chat(
     db: Session,
     user: User,
@@ -81,7 +161,7 @@ async def chat(
             "Gemini is not configured. Add GEMINI_API_KEY to the backend environment.",
         )
 
-    model = settings.gemini_model
+    active_model = settings.gemini_model
 
     contents = []
 
@@ -89,10 +169,10 @@ async def chat(
         role = item.get("role")
         content = item.get("content")
 
-        if role not in ("user", "assistant") or not isinstance(content, str):
+        if role not in ("user", "assistant"):
             continue
 
-        if not content.strip():
+        if not isinstance(content, str) or not content.strip():
             continue
 
         contents.append({
@@ -106,11 +186,6 @@ async def chat(
     })
 
     used: list[str] = []
-
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/"
-        f"models/{model}:generateContent"
-    )
 
     headers = {
         "x-goog-api-key": settings.gemini_api_key,
@@ -138,44 +213,14 @@ async def chat(
 
     async with httpx.AsyncClient(timeout=90) as client:
 
-        for _ in range(5):
+        for _ in range(MAX_TOOL_ROUNDS):
 
-            try:
-                response = await client.post(
-                    url,
-                    headers=headers,
-                    json=request_body,
-                )
-
-                response.raise_for_status()
-                payload = response.json()
-
-            except httpx.HTTPStatusError as exc:
-                detail = "Gemini API request failed. Check the API key, model access and quota."
-
-                try:
-                    detail = (
-                        exc.response.json()
-                        .get("error", {})
-                        .get("message")
-                        or detail
-                    )
-                except Exception:
-                    pass
-
-                status = (
-                    exc.response.status_code
-                    if exc.response.status_code < 500
-                    else 503
-                )
-
-                raise HTTPException(status, detail)
-
-            except httpx.HTTPError:
-                raise HTTPException(
-                    503,
-                    "Could not connect to the Gemini API. Please try again.",
-                )
+            payload, active_model = await _generate_with_fallback(
+                client,
+                headers,
+                request_body,
+                active_model,
+            )
 
             candidates = payload.get("candidates") or []
 
@@ -192,24 +237,26 @@ async def chat(
             function_calls = [
                 part["functionCall"]
                 for part in parts
-                if isinstance(part, dict) and "functionCall" in part
+                if isinstance(part, dict)
+                and isinstance(part.get("functionCall"), dict)
             ]
 
             if not function_calls:
                 reply = "\n".join(
                     part["text"]
                     for part in parts
-                    if isinstance(part, dict) and isinstance(part.get("text"), str)
+                    if isinstance(part, dict)
+                    and isinstance(part.get("text"), str)
                 )
 
                 return {
                     "reply": reply or "I could not generate a response.",
                     "provider": "gemini",
-                    "model": payload.get("modelVersion", model),
+                    "model": payload.get("modelVersion", active_model),
                     "tools_used": used,
                 }
 
-            # Preserve the model's function-call message in the conversation.
+            # Preserve the exact model-generated function-call message.
             request_body["contents"].append(model_content)
 
             function_responses = []
@@ -225,23 +272,31 @@ async def chat(
 
                 try:
                     result = run_tool(name, arguments, db, user)
-                    # Ensure the result can be represented as JSON.
                     result = json.loads(json.dumps(result, default=str))
+
                 except Exception:
                     result = {
-                        "error": "The requested database operation could not be completed."
+                        "error": (
+                            "The requested database operation "
+                            "could not be completed."
+                        )
                     }
+
+                function_response = {
+                    "name": name,
+                    "response": {
+                        "result": result,
+                    },
+                }
+
+                # Preserve the function-call ID when Gemini supplies one.
+                if call.get("id"):
+                    function_response["id"] = call["id"]
 
                 function_responses.append({
-                    "functionResponse": {
-                        "name": name,
-                        "response": {
-                            "result": result,
-                        },
-                    }
+                    "functionResponse": function_response
                 })
 
-            # Gemini expects function responses in a user message.
             request_body["contents"].append({
                 "role": "user",
                 "parts": function_responses,
@@ -250,6 +305,6 @@ async def chat(
     return {
         "reply": "I could not complete that request. Please rephrase it.",
         "provider": "gemini",
-        "model": model,
+        "model": active_model,
         "tools_used": used,
     }
