@@ -41,3 +41,6 @@ grain_test.db
 
 # Local API diagnostic scripts
 backend/test_datagov.py
+
+# Local pretrained model artifacts
+artifacts/
