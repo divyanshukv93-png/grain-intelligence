@@ -1,8 +1,14 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { api, errMsg } from '../services/api'
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import {
+  Bar, BarChart, CartesianGrid, Legend, Line, LineChart,
+  ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts'
 import { Card } from '../components/ui/Card'
 import { ProvenanceBadge, Source } from '../components/domain/ProvenanceBadge'
+import { getDashboardText } from '../i18n/dashboardTranslations'
+import { localizeModuleConfig } from '../i18n/moduleContentTranslations'
 
 export type Cfg = {
   source: Source
@@ -54,6 +60,11 @@ export default function ModuleDashboard({
   title: string
   cfg: Cfg
 }) {
+  const { i18n } = useTranslation()
+  const language = i18n.resolvedLanguage ?? i18n.language ?? 'en'
+  const tr = (key: string) => getDashboardText(language, key)
+  const content = localizeModuleConfig(cfg, language)
+
   const [img, setImg] = useState<string>()
   const [inspection, setInspection] = useState<Inspection>()
   const [uploadError, setUploadError] = useState('')
@@ -61,18 +72,18 @@ export default function ModuleDashboard({
   const [grainType, setGrainType] = useState('Wheat')
   const [imageSubject, setImageSubject] = useState('plant_leaf')
 
-  const c = cfg.chart
+  const c = content.chart
 
   async function handleUpload(file?: File) {
     if (!file) return
 
     if (!['image/jpeg', 'image/png'].includes(file.type)) {
-      setUploadError('Please select a JPEG or PNG image.')
+      setUploadError(tr('selectImage'))
       return
     }
 
     if (file.size > 8 * 1024 * 1024) {
-      setUploadError('Image must be 8 MB or smaller.')
+      setUploadError(tr('sizeError'))
       return
     }
 
@@ -87,10 +98,7 @@ export default function ModuleDashboard({
     form.append('image_subject', imageSubject)
 
     try {
-      const response = await api.post(
-        '/disease-detection/analyze',
-        form,
-      )
+      const response = await api.post('/disease-detection/analyze', form)
       setInspection(response.data as Inspection)
     } catch (error) {
       setUploadError(errMsg(error))
@@ -103,37 +111,32 @@ export default function ModuleDashboard({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-3xl">{title}</h1>
-        <ProvenanceBadge source={cfg.source} />
+        <ProvenanceBadge source={content.source} />
       </div>
 
-      {cfg.note && (
+      {content.note && (
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          {cfg.note}
+          {content.note}
         </p>
       )}
 
-      {cfg.stats && (
+      {content.stats && (
         <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-          {cfg.stats.map(([key, value]) => (
+          {content.stats.map(([key, value]) => (
             <Card key={key}>
               <p className="text-sm text-ink/70">{key}</p>
-              <p className="mt-1 font-display text-2xl text-forest-900">
-                {value}
-              </p>
+              <p className="mt-1 font-display text-2xl text-forest-900">{value}</p>
             </Card>
           ))}
         </div>
       )}
 
-      {cfg.upload && (
-        <Card title="AI crop health screening">
+      {content.upload && (
+        <Card title={tr('screening')}>
           <div className="space-y-4">
             <div>
-              <label
-                htmlFor="crop-type"
-                className="mb-1 block text-sm font-medium"
-              >
-                Crop
+              <label htmlFor="crop-type" className="mb-1 block text-sm font-medium">
+                {tr('crop')}
               </label>
               <select
                 id="crop-type"
@@ -148,11 +151,8 @@ export default function ModuleDashboard({
             </div>
 
             <div>
-              <label
-                htmlFor="image-subject"
-                className="mb-1 block text-sm font-medium"
-              >
-                Image subject
+              <label htmlFor="image-subject" className="mb-1 block text-sm font-medium">
+                {tr('subject')}
               </label>
               <select
                 id="image-subject"
@@ -164,21 +164,15 @@ export default function ModuleDashboard({
                 }}
                 className="w-full rounded-lg border border-sand-300 bg-white p-2 text-sm"
               >
-                <option value="plant_leaf">Plant leaf</option>
-                <option value="harvested_grain">Harvested grain</option>
+                <option value="plant_leaf">{tr('leaf')}</option>
+                <option value="harvested_grain">{tr('grain')}</option>
               </select>
-              <p className="mt-1 text-xs text-ink/60">
-                CyberLeaf currently supports plant-leaf screening only.
-                Harvested-grain inspection is not yet supported.
-              </p>
+              <p className="mt-1 text-xs text-ink/60">{tr('leafOnly')}</p>
             </div>
 
             <div>
-              <label
-                htmlFor="disease-image"
-                className="mb-1 block text-sm font-medium"
-              >
-                Upload image (maximum 8 MB)
+              <label htmlFor="disease-image" className="mb-1 block text-sm font-medium">
+                {tr('upload')}
               </label>
               <input
                 id="disease-image"
@@ -191,75 +185,44 @@ export default function ModuleDashboard({
             </div>
 
             {img && (
-              <img
-                src={img}
-                alt="Uploaded crop inspection"
-                className="max-h-64 rounded-lg object-contain"
-              />
+              <img src={img} alt="Uploaded crop inspection" className="max-h-64 rounded-lg object-contain" />
             )}
 
-            {uploading && (
-              <p className="text-sm text-ink/70">
-                Running AI screening…
-              </p>
-            )}
+            {uploading && <p className="text-sm text-ink/70">{tr('running')}</p>}
 
-            {uploadError && (
-              <p role="alert" className="text-sm text-red-700">
-                {uploadError}
-              </p>
-            )}
+            {uploadError && <p role="alert" className="text-sm text-red-700">{uploadError}</p>}
 
             {inspection && (
               <div className="space-y-3 rounded-lg border border-sand-200 p-4">
                 <div>
-                  <p className="font-semibold">
-                    Screening result · {inspection.mode}
-                  </p>
+                  <p className="font-semibold">{tr('result')} · {inspection.mode}</p>
                   <p className="mt-1 text-sm">{inspection.message}</p>
                 </div>
 
                 {inspection.status === 'screened' && (
                   <div>
-                    <p className="text-sm font-medium">
-                      Highest-scoring class
-                    </p>
-                    <p className="text-lg font-semibold text-forest-900">
-                      {inspection.prediction}
-                    </p>
-                    <p className="text-sm">
-                      Raw model score: {inspection.confidence}%
-                    </p>
+                    <p className="text-sm font-medium">{tr('highest')}</p>
+                    <p className="text-lg font-semibold text-forest-900">{inspection.prediction}</p>
+                    <p className="text-sm">{tr('rawScore')}: {inspection.confidence}%</p>
                   </div>
                 )}
 
                 {inspection.status === 'crop_mismatch' && (
-                  <p className="text-sm font-medium text-amber-800">
-                    Crop mismatch: no diagnosis assigned.
-                  </p>
+                  <p className="text-sm font-medium text-amber-800">{tr('mismatch')}</p>
                 )}
 
                 {inspection.status === 'unsupported' && (
-                  <p className="text-sm font-medium text-amber-800">
-                    This image subject is not supported by the current model.
-                  </p>
+                  <p className="text-sm font-medium text-amber-800">{tr('unsupported')}</p>
                 )}
 
                 {inspection.top_predictions?.length > 0 && (
                   <div>
-                    <p className="mb-2 text-sm font-medium">
-                      Top model predictions
-                    </p>
+                    <p className="mb-2 text-sm font-medium">{tr('top')}</p>
                     <ul className="space-y-1 text-sm">
                       {inspection.top_predictions.map(item => (
                         <li key={item.label} className="flex justify-between gap-4">
-                          <span>
-                            {item.label.replace(/_/g, ' ')}
-                            {' '}({item.crop})
-                          </span>
-                          <span className="font-medium">
-                            {item.score.toFixed(2)}%
-                          </span>
+                          <span>{item.label.replace(/_/g, ' ')} ({item.crop})</span>
+                          <span className="font-medium">{item.score.toFixed(2)}%</span>
                         </li>
                       ))}
                     </ul>
@@ -268,29 +231,19 @@ export default function ModuleDashboard({
 
                 {inspection.image_checks && (
                   <div className="text-sm">
-                    <p className="font-medium">Image quality checks</p>
+                    <p className="font-medium">{tr('quality')}</p>
+                    <p>{tr('dimensions')}: {inspection.image_checks.width} × {inspection.image_checks.height}</p>
                     <p>
-                      Dimensions: {inspection.image_checks.width} ×{' '}
-                      {inspection.image_checks.height}
-                    </p>
-                    <p>
-                      Image quality heuristic:{' '}
-                      {inspection.image_checks.usable
-                        ? 'Passed'
-                        : 'Warning'}
+                      {tr('heuristic')}: {inspection.image_checks.usable ? tr('passed') : tr('warning')}
                     </p>
                   </div>
                 )}
 
                 {inspection.score_interpretation && (
-                  <p className="text-xs text-ink/60">
-                    {inspection.score_interpretation}
-                  </p>
+                  <p className="text-xs text-ink/60">{inspection.score_interpretation}</p>
                 )}
 
-                <p className="text-xs text-ink/60">
-                  Report ID: {inspection.report_id}
-                </p>
+                <p className="text-xs text-ink/60">{tr('report')}: {inspection.report_id}</p>
               </div>
             )}
           </div>
@@ -309,13 +262,7 @@ export default function ModuleDashboard({
                   <Tooltip />
                   <Legend />
                   {c.series.map((series, i) => (
-                    <Line
-                      key={series}
-                      dataKey={series}
-                      stroke={COLORS[i]}
-                      strokeWidth={2}
-                      dot={false}
-                    />
+                    <Line key={series} dataKey={series} stroke={COLORS[i]} strokeWidth={2} dot={false} />
                   ))}
                 </LineChart>
               ) : (
@@ -326,12 +273,7 @@ export default function ModuleDashboard({
                   <Tooltip />
                   <Legend />
                   {c.series.map((series, i) => (
-                    <Bar
-                      key={series}
-                      dataKey={series}
-                      fill={COLORS[i]}
-                      radius={[4, 4, 0, 0]}
-                    />
+                    <Bar key={series} dataKey={series} fill={COLORS[i]} radius={[4, 4, 0, 0]} />
                   ))}
                 </BarChart>
               )}
@@ -340,26 +282,22 @@ export default function ModuleDashboard({
         </Card>
       )}
 
-      {cfg.table && (
-        <Card title={cfg.table.title}>
+      {content.table && (
+        <Card title={content.table.title}>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-sand-300 text-ink/70">
-                  {cfg.table.cols.map(header => (
-                    <th key={header} className="py-2 pr-4 font-medium">
-                      {header}
-                    </th>
+                  {content.table.cols.map(header => (
+                    <th key={header} className="py-2 pr-4 font-medium">{header}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {cfg.table.rows.map((row, i) => (
+                {content.table.rows.map((row, i) => (
                   <tr key={i} className="border-b border-sand-100">
                     {row.map((value, j) => (
-                      <td key={j} className="py-2 pr-4">
-                        {value}
-                      </td>
+                      <td key={j} className="py-2 pr-4">{value}</td>
                     ))}
                   </tr>
                 ))}
@@ -369,12 +307,10 @@ export default function ModuleDashboard({
         </Card>
       )}
 
-      {cfg.bullets && (
-        <Card title={cfg.bullets.title}>
+      {content.bullets && (
+        <Card title={content.bullets.title}>
           <ul className="list-disc space-y-1 pl-5 text-sm">
-            {cfg.bullets.items.map(item => (
-              <li key={item}>{item}</li>
-            ))}
+            {content.bullets.items.map(item => <li key={item}>{item}</li>)}
           </ul>
         </Card>
       )}

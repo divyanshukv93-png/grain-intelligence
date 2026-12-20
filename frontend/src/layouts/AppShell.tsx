@@ -1,10 +1,10 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Menu, X, Sprout } from 'lucide-react'
 import { NAV } from '../nav'
 import { useAuth } from '../contexts/RoleContext'
-const LANGS = [['en','English'],['hi','हिन्दी']]
+import { LANGUAGES } from '../i18n'
 export default function AppShell() {
   const { t, i18n } = useTranslation()
   const { user, role, logout } = useAuth()
@@ -31,10 +31,10 @@ export default function AppShell() {
         <header className="flex items-center justify-between gap-3 border-b border-sand-300/70 bg-white px-4 py-3 lg:px-8">
           <button className="lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}><Menu /></button>
           <div className="ml-auto flex items-center gap-3">
-            <span className="hidden text-sm text-ink/70 sm:inline">{user?.email} · {role}</span>
-            <button onClick={logout} className={sel}>Log out</button>
+            <span className="hidden text-sm text-ink/70 sm:inline">{user?.email} Â· {role}</span>
+            <button onClick={logout} className={sel}>{t('logout')}</button>
             <label className="flex items-center gap-2 text-sm"><span className="sr-only">{t('language')}</span>
-              <select className={sel} value={i18n.language} onChange={e => { i18n.changeLanguage(e.target.value); localStorage.setItem('lang', e.target.value) }}>{LANGS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></label>
+              <select className={sel} value={i18n.language} onChange={e => { i18n.changeLanguage(e.target.value); localStorage.setItem('lang', e.target.value) }}>{LANGUAGES.map(language => <option key={language.code} value={language.code}>{language.nativeName} · {language.name}</option>)}</select></label>
           </div>
         </header>
         <main className="p-4 lg:p-8"><Outlet /></main>
@@ -42,3 +42,4 @@ export default function AppShell() {
     </div>
   )
 }
+
