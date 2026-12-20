@@ -11,15 +11,19 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.8-flash"
 
-    # Existing data.gov.in integration
     data_gov_api_key: str = ""
     market_resource_id: str = ""
 
-    # CEDA Agmarknet integration
     ceda_api_key: str = ""
     ceda_base_url: str = "https://api.ceda.ashoka.edu.in/v1"
 
     iot_device_token: str = ""
+
+    # Cloudflare environmental-data proxy
+    weather_proxy_url: str = (
+        "https://grain-intelligence-frontend.divyanshukv93.workers.dev"
+    )
+    weather_proxy_secret: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

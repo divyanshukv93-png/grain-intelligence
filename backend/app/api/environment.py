@@ -7,15 +7,14 @@ from email.utils import parsedate_to_datetime
 import httpx
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+
 from app.api.deps import current_user
+from app.core.config import settings
 from app.models.models import User
+
 
 router = APIRouter(prefix="/api/environment", tags=["environment"])
 
-WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
-AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
-
-# In-memory cache: key -> (data, fetched_monotonic, fetched_iso)
 _CACHE = {}
 _CACHE_LOCK = asyncio.Lock()
 
@@ -31,8 +30,8 @@ def validate_coordinates(latitude: float, longitude: float):
         raise HTTPException(status_code=422, detail="Invalid coordinates.")
 
 
-def cache_key(url: str, params: dict):
-    return url + "|" + json.dumps(params, sort_keys=True)
+def cache_key(endpoint: str, params: dict):
+    return endpoint + "|" + json.dumps(params, sort_keys=True)
 
 
 def retry_delay(response, attempt: int):
@@ -54,19 +53,23 @@ def retry_delay(response, attempt: int):
     return min(2 ** attempt, 4)
 
 
-async def fetch_json(url: str, params: dict, ttl_seconds: int):
-    key = cache_key(url, params)
+async def fetch_json(endpoint: str, params: dict, ttl_seconds: int):
+    if not settings.weather_proxy_secret:
+        raise HTTPException(
+            status_code=503,
+            detail="Weather proxy secret is not configured on the backend.",
+        )
 
-    # Serialize provider requests to avoid duplicate concurrent requests.
+    key = cache_key(endpoint, params)
+
     async with _CACHE_LOCK:
         now = time.monotonic()
         cached = _CACHE.get(key)
 
         if cached:
             cached_data, cached_at, cached_iso = cached
-            age = now - cached_at
 
-            if age < ttl_seconds:
+            if now - cached_at < ttl_seconds:
                 result = dict(cached_data)
                 result["_cache"] = {
                     "status": "cached",
@@ -76,10 +79,24 @@ async def fetch_json(url: str, params: dict, ttl_seconds: int):
 
         last_error = None
 
+        proxy_url = (
+            settings.weather_proxy_url.rstrip("/")
+            + "/internal/environment/"
+            + endpoint
+        )
+
+        headers = {
+            "X-Weather-Proxy-Secret": settings.weather_proxy_secret,
+        }
+
         for attempt in range(3):
             try:
-                async with httpx.AsyncClient(timeout=20) as client:
-                    response = await client.get(url, params=params)
+                async with httpx.AsyncClient(timeout=30) as client:
+                    response = await client.get(
+                        proxy_url,
+                        params=params,
+                        headers=headers,
+                    )
 
                     if response.status_code == 429:
                         last_error = "rate_limit"
@@ -108,9 +125,14 @@ async def fetch_json(url: str, params: dict, ttl_seconds: int):
 
                     result = dict(data)
                     result["_cache"] = {
-                        "status": "live",
+                        "status": (
+                            "cached"
+                            if response.headers.get("X-Weather-Cache") == "HIT"
+                            else "live"
+                        ),
                         "fetched_at": fetched_iso,
                     }
+
                     return result
 
             except httpx.HTTPStatusError as exc:
@@ -121,14 +143,12 @@ async def fetch_json(url: str, params: dict, ttl_seconds: int):
                 last_error = "provider_error"
                 break
 
-        # Use old real provider data only when it is within the stale limit.
         cached = _CACHE.get(key)
 
         if cached:
             cached_data, cached_at, cached_iso = cached
-            age = time.monotonic() - cached_at
 
-            if age <= STALE_LIMIT_SECONDS:
+            if time.monotonic() - cached_at <= STALE_LIMIT_SECONDS:
                 result = dict(cached_data)
                 result["_cache"] = {
                     "status": "stale",
@@ -189,7 +209,7 @@ async def weather(
         "timezone": "auto",
     }
 
-    data = await fetch_json(WEATHER_URL, params, ttl_seconds=900)
+    data = await fetch_json("weather", params, ttl_seconds=900)
 
     current = data.get("current") or {}
     hourly = data.get("hourly") or {}
@@ -265,7 +285,7 @@ async def air_quality(
         "timezone": "auto",
     }
 
-    data = await fetch_json(AIR_URL, params, ttl_seconds=1800)
+    data = await fetch_json("air-quality", params, ttl_seconds=1800)
     current = data.get("current") or {}
 
     return {
