@@ -1,4 +1,9 @@
-﻿from datetime import datetime
+﻿import asyncio
+import json
+import time
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+
 import httpx
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,28 +15,154 @@ router = APIRouter(prefix="/api/environment", tags=["environment"])
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 
+# In-memory cache: key -> (data, fetched_monotonic, fetched_iso)
+_CACHE = {}
+_CACHE_LOCK = asyncio.Lock()
 
-async def fetch_json(url: str, params: dict):
-    try:
-        async with httpx.AsyncClient(timeout=20) as client:
-            response = await client.get(url, params=params)
-            response.raise_for_status()
-            return response.json()
-    except httpx.HTTPStatusError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Environmental data provider returned HTTP {exc.response.status_code}.",
-        )
-    except (httpx.RequestError, ValueError):
-        raise HTTPException(
-            status_code=502,
-            detail="Could not retrieve environmental data from the provider.",
-        )
+STALE_LIMIT_SECONDS = 6 * 60 * 60
+
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat()
 
 
 def validate_coordinates(latitude: float, longitude: float):
     if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
         raise HTTPException(status_code=422, detail="Invalid coordinates.")
+
+
+def cache_key(url: str, params: dict):
+    return url + "|" + json.dumps(params, sort_keys=True)
+
+
+def retry_delay(response, attempt: int):
+    header = response.headers.get("Retry-After")
+
+    if header:
+        try:
+            return min(max(float(header), 0), 4)
+        except ValueError:
+            try:
+                retry_time = parsedate_to_datetime(header)
+                seconds = (
+                    retry_time - datetime.now(timezone.utc)
+                ).total_seconds()
+                return min(max(seconds, 0), 4)
+            except (TypeError, ValueError, OverflowError):
+                pass
+
+    return min(2 ** attempt, 4)
+
+
+async def fetch_json(url: str, params: dict, ttl_seconds: int):
+    key = cache_key(url, params)
+
+    # Serialize provider requests to avoid duplicate concurrent requests.
+    async with _CACHE_LOCK:
+        now = time.monotonic()
+        cached = _CACHE.get(key)
+
+        if cached:
+            cached_data, cached_at, cached_iso = cached
+            age = now - cached_at
+
+            if age < ttl_seconds:
+                result = dict(cached_data)
+                result["_cache"] = {
+                    "status": "cached",
+                    "fetched_at": cached_iso,
+                }
+                return result
+
+        last_error = None
+
+        for attempt in range(3):
+            try:
+                async with httpx.AsyncClient(timeout=20) as client:
+                    response = await client.get(url, params=params)
+
+                    if response.status_code == 429:
+                        last_error = "rate_limit"
+
+                        if attempt < 2:
+                            await asyncio.sleep(
+                                retry_delay(response, attempt)
+                            )
+                            continue
+
+                        break
+
+                    response.raise_for_status()
+                    data = response.json()
+
+                    if not isinstance(data, dict):
+                        raise ValueError("Invalid provider response.")
+
+                    fetched_iso = utc_now()
+
+                    _CACHE[key] = (
+                        data,
+                        time.monotonic(),
+                        fetched_iso,
+                    )
+
+                    result = dict(data)
+                    result["_cache"] = {
+                        "status": "live",
+                        "fetched_at": fetched_iso,
+                    }
+                    return result
+
+            except httpx.HTTPStatusError as exc:
+                last_error = f"http_{exc.response.status_code}"
+                break
+
+            except (httpx.RequestError, ValueError):
+                last_error = "provider_error"
+                break
+
+        # Use old real provider data only when it is within the stale limit.
+        cached = _CACHE.get(key)
+
+        if cached:
+            cached_data, cached_at, cached_iso = cached
+            age = time.monotonic() - cached_at
+
+            if age <= STALE_LIMIT_SECONDS:
+                result = dict(cached_data)
+                result["_cache"] = {
+                    "status": "stale",
+                    "fetched_at": cached_iso,
+                }
+                return result
+
+        if last_error == "rate_limit":
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Open-Meteo is rate-limiting requests. "
+                    "No recent cached data is available. Please try again later."
+                ),
+                headers={"Retry-After": "60"},
+            )
+
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Environmental data provider is temporarily unavailable. "
+                "No recent cached data is available."
+            ),
+        )
+
+
+def response_metadata(data):
+    metadata = data.get("_cache") or {}
+
+    return {
+        "cache_status": metadata.get("status", "unknown"),
+        "fetched_at": metadata.get("fetched_at"),
+        "served_at": utc_now(),
+    }
 
 
 @router.get("/weather")
@@ -58,7 +189,8 @@ async def weather(
         "timezone": "auto",
     }
 
-    data = await fetch_json(WEATHER_URL, params)
+    data = await fetch_json(WEATHER_URL, params, ttl_seconds=900)
+
     current = data.get("current") or {}
     hourly = data.get("hourly") or {}
 
@@ -82,6 +214,7 @@ async def weather(
     valid_indices = valid_indices[-24:]
 
     history = []
+
     for index in valid_indices:
         history.append({
             "time": times[index],
@@ -110,7 +243,7 @@ async def weather(
             "surface_pressure_hpa": current.get("surface_pressure"),
         },
         "history": history,
-        "fetched_at": datetime.now().astimezone().isoformat(),
+        **response_metadata(data),
     }
 
 
@@ -132,7 +265,7 @@ async def air_quality(
         "timezone": "auto",
     }
 
-    data = await fetch_json(AIR_URL, params)
+    data = await fetch_json(AIR_URL, params, ttl_seconds=1800)
     current = data.get("current") or {}
 
     return {
@@ -153,5 +286,5 @@ async def air_quality(
             "us_aqi": current.get("us_aqi"),
             "european_aqi": current.get("european_aqi"),
         },
-        "fetched_at": datetime.now().astimezone().isoformat(),
+        **response_metadata(data),
     }
