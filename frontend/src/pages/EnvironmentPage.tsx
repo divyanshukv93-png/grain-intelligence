@@ -1,195 +1,212 @@
-
-import { useCallback, useEffect, useMemo, useState } from 'react'
+﻿import { useCallback, useEffect, useState } from 'react'
 import {
-  Activity,
-  Clock,
-  Thermometer,
-  Droplets,
-  Wheat,
-  Radio,
-  RefreshCw,
-  Wifi,
-  WifiOff,
+  Activity, Clock, Thermometer, Droplets, Wind,
+  CloudRain, Gauge, RefreshCw, Radio, Wifi, WifiOff,
 } from 'lucide-react'
 import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
+  CartesianGrid, Line, LineChart, ResponsiveContainer,
+  Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { Card } from '../components/ui/Card'
-import { ProvenanceBadge, Source } from '../components/domain/ProvenanceBadge'
 import { api, errMsg } from '../services/api'
 
-type Reading = {
+type LocationOption = {
+  name: string
+  latitude: number
+  longitude: number
+}
+
+const LOCATIONS: LocationOption[] = [
+  { name: 'Ghaziabad', latitude: 28.6692, longitude: 77.4538 },
+  { name: 'New Delhi', latitude: 28.6139, longitude: 77.2090 },
+  { name: 'Lucknow', latitude: 26.8467, longitude: 80.9462 },
+  { name: 'Mumbai', latitude: 19.0760, longitude: 72.8777 },
+  { name: 'Kolkata', latitude: 22.5726, longitude: 88.3639 },
+  { name: 'Chennai', latitude: 13.0827, longitude: 80.2707 },
+  { name: 'Bengaluru', latitude: 12.9716, longitude: 77.5946 },
+]
+
+type Weather = {
+  source: string
+  data_type: string
+  observed_at: string | null
+  fetched_at: string
+  current: {
+    temperature_c: number | null
+    humidity_pct: number | null
+    apparent_temperature_c: number | null
+    precipitation_mm: number | null
+    rain_mm: number | null
+    wind_speed_kmh: number | null
+    surface_pressure_hpa: number | null
+  }
+  history: {
+    time: string
+    temperature_c: number | null
+    humidity_pct: number | null
+    precipitation_mm: number | null
+  }[]
+}
+
+type AirQuality = {
+  source: string
+  observed_at: string | null
+  current: {
+    pm2_5: number | null
+    pm10: number | null
+    carbon_monoxide: number | null
+    nitrogen_dioxide: number | null
+    ozone: number | null
+    us_aqi: number | null
+    european_aqi: number | null
+  }
+}
+
+type Sensor = {
+  device_id: string
+  location: string
   temperature_c: number
   humidity_pct: number
   grain_moisture_pct: number | null
-  source: 'live' | 'simulated'
-  recorded_at?: string
+  recorded_at: string
+  source: string
 }
 
-type TrendPoint = {
-  time: string
-  temperature: number
-  humidity: number
-  moisture: number
-}
-
-function StatusItem({
+function Metric({
   label,
   value,
-  detail,
+  unit,
   icon,
 }: {
   label: string
-  value: string
-  detail: string
+  value: number | null | undefined
+  unit: string
   icon: React.ReactNode
 }) {
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-sand-200 bg-white p-4">
-      <div className="rounded-lg bg-emerald-50 p-2 text-emerald-800">
-        {icon}
+    <Card>
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-ink/60">{label}</p>
+        <span className="text-emerald-700">{icon}</span>
       </div>
-      <div className="min-w-0">
-        <p className="text-xs text-ink/50">{label}</p>
-        <p className="mt-1 font-semibold text-forest-900">{value}</p>
-        <p className="mt-1 text-xs text-ink/50">{detail}</p>
-      </div>
-    </div>
+      <p className="mt-2 text-2xl font-semibold text-forest-900">
+        {value == null ? 'Unavailable' : `${value} ${unit}`}
+      </p>
+    </Card>
   )
 }
 
 function TrendChart({
   title,
-  unit,
   data,
   dataKey,
-  description,
+  unit,
 }: {
   title: string
+  data: Weather['history']
+  dataKey: 'temperature_c' | 'humidity_pct'
   unit: string
-  data: TrendPoint[]
-  dataKey: 'temperature' | 'humidity' | 'moisture'
-  description: string
 }) {
+  const chartData = data
+    .filter(item => item[dataKey] != null)
+    .map(item => ({
+      time: new Date(item.time).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      value: item[dataKey],
+    }))
+
   return (
     <Card>
-      <div className="mb-4">
-        <h3 className="font-semibold text-forest-900">{title}</h3>
-        <p className="mt-1 text-xs text-ink/50">{description}</p>
-      </div>
-
-      <div className="h-56 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart
-            data={data}
-            margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
-          >
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis
-              dataKey="time"
-              tick={{ fontSize: 11 }}
-              tickLine={false}
-            />
-            <YAxis
-              width={42}
-              tick={{ fontSize: 11 }}
-              tickLine={false}
-              domain={['auto', 'auto']}
-            />
-            <Tooltip
-              formatter={(value) => [`${value} ${unit}`, title]}
-            />
-            <Line
-              type="monotone"
-              dataKey={dataKey}
-              stroke="#287D52"
-              strokeWidth={2.5}
-              dot={{ r: 3 }}
-              activeDot={{ r: 5 }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-
-      <p className="mt-2 text-xs text-amber-800">
-        Illustrative simulated trend — not recorded sensor history.
+      <h3 className="mb-3 font-semibold text-forest-900">{title}</h3>
+      {chartData.length === 0 ? (
+        <p className="text-sm text-ink/60">Historical observations unavailable.</p>
+      ) : (
+        <div className="h-60">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="time" tick={{ fontSize: 11 }} />
+              <YAxis tick={{ fontSize: 11 }} domain={['auto', 'auto']} />
+              <Tooltip formatter={(value) => [`${value} ${unit}`, title]} />
+              <Line
+                type="monotone"
+                dataKey="value"
+                stroke="#287D52"
+                strokeWidth={2.5}
+                dot={false}
+                activeDot={{ r: 5 }}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-ink/50">
+        Hourly weather-model data supplied by Open-Meteo.
       </p>
     </Card>
   )
 }
 
 export default function EnvironmentPage() {
-  const [reading, setReading] = useState<Reading>()
-  const [source, setSource] = useState<Source>('simulated')
+  const [location, setLocation] = useState(LOCATIONS[0])
+  const [weather, setWeather] = useState<Weather>()
+  const [air, setAir] = useState<AirQuality>()
+  const [sensors, setSensors] = useState<Sensor[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [lastChecked, setLastChecked] = useState<Date>()
 
-  const loadReadings = useCallback(async () => {
+  const loadData = useCallback(async () => {
     setLoading(true)
+    setError('')
 
-    try {
-      const [live, simulated] = await Promise.all([
-        api.get('/iot/readings', { params: { limit: 1 } }),
-        api.get('/environment/simulated'),
-      ])
-
-      const latest = live.data?.[0]
-
-      if (latest) {
-        setReading(latest)
-        setSource('live')
-      } else {
-        setReading(simulated.data)
-        setSource('simulated')
-      }
-
-      setLastChecked(new Date())
-      setError('')
-    } catch (err) {
-      setError(errMsg(err))
-    } finally {
-      setLoading(false)
+    const params = {
+      latitude: location.latitude,
+      longitude: location.longitude,
     }
-  }, [])
+
+    const [weatherResult, airResult, sensorResult] = await Promise.allSettled([
+      api.get('/environment/weather', { params }),
+      api.get('/environment/air-quality', { params }),
+      api.get('/iot/readings', { params: { limit: 5 } }),
+    ])
+
+    if (weatherResult.status === 'fulfilled') {
+      setWeather(weatherResult.value.data)
+    } else {
+      setWeather(undefined)
+      setError(errMsg(weatherResult.reason))
+    }
+
+    if (airResult.status === 'fulfilled') {
+      setAir(airResult.value.data)
+    } else {
+      setAir(undefined)
+    }
+
+    if (sensorResult.status === 'fulfilled') {
+      setSensors(sensorResult.value.data ?? [])
+    } else {
+      setSensors([])
+    }
+
+    if (weatherResult.status === 'fulfilled' || airResult.status === 'fulfilled') {
+      setLastChecked(new Date())
+    }
+
+    setLoading(false)
+  }, [location])
 
   useEffect(() => {
-    void loadReadings()
-  }, [loadReadings])
+    void loadData()
+    const timer = window.setInterval(() => void loadData(), 15 * 60 * 1000)
+    return () => window.clearInterval(timer)
+  }, [loadData])
 
-  const trendData = useMemo(() => {
-    if (!reading || source !== 'simulated') return []
-
-    const temperatureOffsets = [-1.4, -0.8, -1.1, -0.3, 0.4, 0.1, 0.8, 0]
-    const humidityOffsets = [4, 2, 3, 1, -2, -1, -3, 0]
-    const moistureOffsets = [-0.4, -0.2, 0.1, 0.2, -0.1, 0.3, 0.1, 0]
-
-    return temperatureOffsets.map((offset, index) => ({
-      time: `${index * 2}h`,
-      temperature: Number((reading.temperature_c + offset).toFixed(1)),
-      humidity: Number((reading.humidity_pct + humidityOffsets[index]).toFixed(1)),
-      moisture: Number(
-        ((reading.grain_moisture_pct ?? 0) + moistureOffsets[index]).toFixed(1),
-      ),
-    }))
-  }, [reading, source])
-
-  if (loading) {
-    return (
-      <div className="flex min-h-64 items-center justify-center">
-        <RefreshCw className="animate-spin text-emerald-700" size={28} />
-        <span className="ml-3 text-sm text-ink/60">
-          Loading environmental data...
-        </span>
-      </div>
-    )
-  }
+  const current = weather?.current
+  const quality = air?.current
 
   return (
     <div className="space-y-6">
@@ -198,188 +215,175 @@ export default function EnvironmentPage() {
           <div className="flex items-center gap-2">
             <Activity className="text-emerald-700" size={25} />
             <h1 className="text-3xl font-bold text-forest-900">
-              Environment monitoring
+              Environmental Intelligence
             </h1>
           </div>
           <p className="mt-2 text-sm text-ink/60">
-            Monitor environmental conditions affecting grain storage.
+            Weather, air quality and physical storage sensor monitoring.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <ProvenanceBadge source={source} />
-          <button
-            type="button"
-            onClick={() => void loadReadings()}
-            className="flex items-center gap-2 rounded-xl border border-sand-300 bg-white px-3 py-2 text-sm font-medium hover:bg-sand-100"
-          >
-            <RefreshCw size={15} />
-            Refresh
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => void loadData()}
+          disabled={loading}
+          className="flex items-center gap-2 rounded-xl border border-sand-300 bg-white px-3 py-2 text-sm font-medium hover:bg-sand-100 disabled:opacity-50"
+        >
+          <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+          Refresh
+        </button>
       </div>
 
-      {source === 'simulated' && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <p className="font-semibold">Demonstration mode — simulated readings</p>
-          <p className="mt-1">
-            No physical device readings are stored yet. The displayed values
-            and trend charts are illustrative simulations, not actual sensor
-            measurements or historical records.
-          </p>
-        </div>
-      )}
+      <Card>
+        <label htmlFor="environment-location" className="mb-2 block text-sm font-medium">
+          Monitoring location
+        </label>
+        <select
+          id="environment-location"
+          value={location.name}
+          onChange={event => {
+            const selected = LOCATIONS.find(item => item.name === event.target.value)
+            if (selected) setLocation(selected)
+          }}
+          className="w-full rounded-lg border border-sand-300 bg-white p-3 text-sm"
+        >
+          {LOCATIONS.map(item => (
+            <option key={item.name} value={item.name}>{item.name}</option>
+          ))}
+        </select>
+        <p className="mt-2 text-xs text-ink/50">
+          Weather and air-quality estimates for {location.name}, India.
+        </p>
+      </Card>
 
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          {error}
+          Weather data unavailable: {error}
         </div>
       )}
 
-      {reading && (
+      {loading && !weather && (
+        <div className="flex items-center gap-3 py-8 text-sm text-ink/60">
+          <RefreshCw className="animate-spin" size={20} />
+          Retrieving environmental observations...
+        </div>
+      )}
+
+      {current && (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Card>
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-ink/60">Temperature</p>
-                <Thermometer className="text-emerald-700" size={20} />
-              </div>
-              <p className="mt-2 text-2xl font-semibold">
-                {reading.temperature_c} °C
-              </p>
-              <p className="mt-1 text-xs text-ink/50">Source: {source}</p>
-            </Card>
-
-            <Card>
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-ink/60">Humidity</p>
-                <Droplets className="text-emerald-700" size={20} />
-              </div>
-              <p className="mt-2 text-2xl font-semibold">
-                {reading.humidity_pct} %
-              </p>
-              <p className="mt-1 text-xs text-ink/50">Source: {source}</p>
-            </Card>
-
-            <Card>
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-ink/60">Grain moisture</p>
-                <Wheat className="text-emerald-700" size={20} />
-              </div>
-              <p className="mt-2 text-2xl font-semibold">
-                {reading.grain_moisture_pct == null
-                  ? 'Not supplied'
-                  : `${reading.grain_moisture_pct} %`}
-              </p>
-              <p className="mt-1 text-xs text-ink/50">Source: {source}</p>
-            </Card>
-          </div>
-
-          <section className="space-y-4">
+          <section className="space-y-3">
             <div>
-              <h2 className="text-xl font-bold text-forest-900">
-                Environmental trends
-              </h2>
-              <p className="mt-1 text-sm text-ink/60">
-                Temperature, humidity and grain moisture variation.
+              <h2 className="text-xl font-bold text-forest-900">Current weather</h2>
+              <p className="text-xs text-ink/50">
+                Source: {weather?.source} · Model-derived environmental data
               </p>
             </div>
-
-            {source === 'simulated' ? (
-              <div className="grid gap-4 lg:grid-cols-2">
-                <TrendChart
-                  title="Temperature trend"
-                  unit="°C"
-                  data={trendData}
-                  dataKey="temperature"
-                  description="Illustrative temperature variation"
-                />
-                <TrendChart
-                  title="Humidity trend"
-                  unit="%"
-                  data={trendData}
-                  dataKey="humidity"
-                  description="Illustrative relative humidity variation"
-                />
-                <TrendChart
-                  title="Grain moisture trend"
-                  unit="%"
-                  data={trendData}
-                  dataKey="moisture"
-                  description="Illustrative grain moisture variation"
-                />
-              </div>
-            ) : (
-              <Card>
-                <p className="font-semibold text-forest-900">
-                  Historical trend unavailable
-                </p>
-                <p className="mt-1 text-sm text-ink/60">
-                  Only the latest physical device reading is available.
-                  Historical charts will appear when timestamped readings
-                  are collected.
-                </p>
-              </Card>
-            )}
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <Metric label="Temperature" value={current.temperature_c} unit="°C" icon={<Thermometer size={20} />} />
+              <Metric label="Relative humidity" value={current.humidity_pct} unit="%" icon={<Droplets size={20} />} />
+              <Metric label="Feels like" value={current.apparent_temperature_c} unit="°C" icon={<Thermometer size={20} />} />
+              <Metric label="Wind speed" value={current.wind_speed_kmh} unit="km/h" icon={<Wind size={20} />} />
+              <Metric label="Precipitation" value={current.precipitation_mm} unit="mm" icon={<CloudRain size={20} />} />
+              <Metric label="Surface pressure" value={current.surface_pressure_hpa} unit="hPa" icon={<Gauge size={20} />} />
+            </div>
+            <p className="text-xs text-ink/50">
+              Weather timestamp: {weather?.observed_at ?? 'Not supplied'}
+            </p>
           </section>
 
-          <section>
-            <div className="mb-4">
-              <h2 className="text-xl font-bold text-forest-900">
-                Sensor status
-              </h2>
-              <p className="mt-1 text-sm text-ink/60">
-                Data collection and connection information.
-              </p>
+          <section className="space-y-3">
+            <h2 className="text-xl font-bold text-forest-900">Weather trends</h2>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <TrendChart title="Temperature · last 24 hours" data={weather?.history ?? []} dataKey="temperature_c" unit="°C" />
+              <TrendChart title="Humidity · last 24 hours" data={weather?.history ?? []} dataKey="humidity_pct" unit="%" />
             </div>
-
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <StatusItem
-                label="Data source"
-                value={source === 'live' ? 'Physical device' : 'Simulation'}
-                detail={
-                  source === 'live'
-                    ? 'A device reading was retrieved'
-                    : 'Demonstration data is being displayed'
-                }
-                icon={<Radio size={19} />}
-              />
-
-              <StatusItem
-                label="Device connection"
-                value={source === 'live' ? 'Reading received' : 'Not connected'}
-                detail={
-                  source === 'live'
-                    ? 'A physical device has submitted data'
-                    : 'No physical sensor readings stored'
-                }
-                icon={
-                  source === 'live'
-                    ? <Wifi size={19} />
-                    : <WifiOff size={19} />
-                }
-              />
-
-              <StatusItem
-                label="Last dashboard check"
-                value={lastChecked ? lastChecked.toLocaleTimeString() : 'Unavailable'}
-                detail={
-                  lastChecked
-                    ? lastChecked.toLocaleDateString()
-                    : 'No successful refresh'
-                }
-                icon={<Clock size={19} />}
-              />
-            </div>
-
-            {reading.recorded_at && (
-              <p className="mt-3 text-xs text-ink/50">
-                Device timestamp: {new Date(reading.recorded_at).toLocaleString()}
-              </p>
-            )}
           </section>
         </>
       )}
+
+      {quality && (
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-xl font-bold text-forest-900">Air quality</h2>
+            <p className="text-xs text-ink/50">
+              Source: {air?.source} · Model-derived estimates, not local sensor measurements
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <Metric label="US AQI" value={quality.us_aqi} unit="" icon={<Activity size={20} />} />
+            <Metric label="PM2.5" value={quality.pm2_5} unit="µg/m³" icon={<Activity size={20} />} />
+            <Metric label="PM10" value={quality.pm10} unit="µg/m³" icon={<Activity size={20} />} />
+            <Metric label="Carbon monoxide" value={quality.carbon_monoxide} unit="µg/m³" icon={<Activity size={20} />} />
+            <Metric label="Nitrogen dioxide" value={quality.nitrogen_dioxide} unit="µg/m³" icon={<Activity size={20} />} />
+            <Metric label="Ozone" value={quality.ozone} unit="µg/m³" icon={<Activity size={20} />} />
+          </div>
+          <p className="text-xs text-ink/50">
+            Air-quality timestamp: {air?.observed_at ?? 'Not supplied'}
+          </p>
+        </section>
+      )}
+
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-xl font-bold text-forest-900">Physical storage sensors</h2>
+          <p className="text-sm text-ink/60">
+            These are actual device submissions, separate from external weather estimates.
+          </p>
+        </div>
+
+        {sensors.length === 0 ? (
+          <Card>
+            <div className="flex items-center gap-3">
+              <WifiOff className="text-ink/50" size={22} />
+              <div>
+                <p className="font-semibold">No physical sensor readings stored</p>
+                <p className="text-sm text-ink/60">
+                  ESP32 readings will appear here after authenticated device ingestion.
+                </p>
+              </div>
+            </div>
+          </Card>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {sensors.map(sensor => (
+              <Card key={`${sensor.device_id}-${sensor.recorded_at}`}>
+                <div className="flex items-center gap-2">
+                  <Wifi className="text-emerald-700" size={18} />
+                  <p className="font-semibold">{sensor.device_id}</p>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                  <p>Temperature: <strong>{sensor.temperature_c} °C</strong></p>
+                  <p>Humidity: <strong>{sensor.humidity_pct} %</strong></p>
+                  <p>Grain moisture: <strong>{sensor.grain_moisture_pct == null ? 'Not supplied' : `${sensor.grain_moisture_pct} %`}</strong></p>
+                  <p>Location: <strong>{sensor.location || 'Not specified'}</strong></p>
+                </div>
+                <p className="mt-3 text-xs text-ink/50">
+                  Device timestamp: {new Date(sensor.recorded_at).toLocaleString()}
+                </p>
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <Card>
+        <div className="flex items-center gap-2 text-sm">
+          <Radio size={18} className="text-emerald-700" />
+          <strong>Data provenance</strong>
+        </div>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink/70">
+          <li>Weather: Open-Meteo weather model.</li>
+          <li>Air quality: Open-Meteo air-quality model.</li>
+          <li>Storage readings: authenticated physical device submissions.</li>
+          <li>Weather and air-quality values are not grain moisture measurements.</li>
+        </ul>
+        <p className="mt-3 text-xs text-ink/50">
+          Last successful dashboard check: {lastChecked?.toLocaleString() ?? 'Unavailable'}
+        </p>
+        <p className="mt-2 text-xs text-ink/50">
+          API documentation: open-meteo.com
+        </p>
+      </Card>
     </div>
   )
 }
