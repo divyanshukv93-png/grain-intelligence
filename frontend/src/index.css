@@ -116,3 +116,155 @@ select:focus-visible {
   }
 }
 
+
+/* =========================================================
+   OVERVIEW - DASHBOARD MICRO-INTERACTIONS
+   ========================================================= */
+
+.gi-overview-heading {
+  animation: gi-heading-enter 550ms var(--gi-ease) both;
+}
+
+.gi-heading-accent {
+  width: 44px;
+  height: 3px;
+  margin-top: 9px;
+  border-radius: 10px;
+  background: #2F6B4F;
+  transform-origin: left;
+  animation: gi-accent-enter 650ms 180ms var(--gi-ease) both;
+}
+
+@keyframes gi-heading-enter {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gi-accent-enter {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+/* Statistics */
+
+.gi-stat-card {
+  overflow: hidden;
+}
+
+.gi-stat-content {
+  position: relative;
+  animation: gi-stat-enter 650ms var(--gi-ease) both;
+}
+
+@keyframes gi-stat-enter {
+  from {
+    opacity: 0;
+    transform: translateY(13px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gi-stat-value {
+  letter-spacing: -0.035em;
+  transition:
+    color 220ms ease,
+    transform 280ms var(--gi-spring);
+}
+
+.gi-stat-card:hover .gi-stat-value {
+  color: #2F6B4F;
+  transform: translateY(-2px);
+}
+
+.gi-stat-accent {
+  width: 26px;
+  height: 2px;
+  margin-top: 13px;
+  border-radius: 4px;
+  background: rgba(47, 107, 79, 0.35);
+  transition:
+    width 320ms var(--gi-spring),
+    background-color 220ms ease;
+}
+
+.gi-stat-card:hover .gi-stat-accent {
+  width: 48px;
+  background: #2F6B4F;
+}
+
+/* Chart */
+
+.gi-chart-card {
+  animation: gi-chart-enter 650ms 100ms var(--gi-ease) both;
+}
+
+@keyframes gi-chart-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Attention list */
+
+.gi-attention-row {
+  border: 1px solid transparent;
+  animation: gi-row-enter 500ms var(--gi-ease) both;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    transform 220ms var(--gi-spring);
+}
+
+.gi-attention-row:hover {
+  background: rgba(47, 107, 79, 0.045);
+  border-color: rgba(47, 107, 79, 0.12);
+  transform: translateX(3px);
+}
+
+@keyframes gi-row-enter {
+  from {
+    opacity: 0;
+    transform: translateX(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gi-overview-heading,
+  .gi-heading-accent,
+  .gi-stat-content,
+  .gi-chart-card,
+  .gi-attention-row {
+    animation: none !important;
+  }
+
+  .gi-stat-value,
+  .gi-stat-accent,
+  .gi-attention-row {
+    transition: none !important;
+    transform: none !important;
+  }
+}
