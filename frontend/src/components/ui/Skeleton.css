@@ -1,0 +1,31 @@
+.gi-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #e9e5dc;
+}
+
+.gi-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.65),
+    transparent
+  );
+  animation: gi-skeleton-shimmer 1.5s infinite;
+}
+
+@keyframes gi-skeleton-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gi-skeleton::after {
+    animation: none;
+  }
+}
