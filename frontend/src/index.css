@@ -3,3 +3,204 @@ body{@apply bg-paper text-ink font-sans antialiased}
 h1,h2,h3{@apply font-display text-forest-900}
 :focus-visible{outline:2px solid #2F6B4F;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* =========================================================
+   GRAIN INTELLIGENCE - INTERACTION SYSTEM
+   ========================================================= */
+
+:root {
+  --gi-motion-fast: 160ms;
+  --gi-motion-medium: 280ms;
+  --gi-motion-slow: 460ms;
+  --gi-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --gi-spring: cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+/* Page entrance */
+
+.gi-page-enter {
+  animation: gi-page-in 460ms var(--gi-ease) both;
+}
+
+@keyframes gi-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+    filter: blur(2px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+/* Cards */
+
+.gi-card {
+  position: relative;
+  transition:
+    transform var(--gi-motion-medium) var(--gi-spring),
+    box-shadow var(--gi-motion-medium) var(--gi-ease),
+    border-color var(--gi-motion-medium) var(--gi-ease);
+  transform: translateZ(0);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gi-card:hover {
+    transform: translateY(-3px);
+    box-shadow:
+      0 12px 28px rgba(35, 39, 42, 0.055),
+      0 3px 8px rgba(35, 39, 42, 0.035);
+    border-color: rgba(47, 107, 79, 0.32);
+  }
+}
+
+/* Navigation */
+
+.gi-nav-link {
+  position: relative;
+  overflow: hidden;
+  transition:
+    background-color var(--gi-motion-medium) var(--gi-ease),
+    color var(--gi-motion-fast) ease,
+    padding-left var(--gi-motion-medium) var(--gi-spring);
+}
+
+.gi-nav-link:hover {
+  padding-left: 17px;
+}
+
+.gi-nav-link.active {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Buttons */
+
+button {
+  transition:
+    transform var(--gi-motion-fast) var(--gi-spring),
+    box-shadow var(--gi-motion-fast) ease,
+    background-color var(--gi-motion-fast) ease;
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible {
+  outline: 2px solid #2F6B4F;
+  outline-offset: 3px;
+}
+
+/* Header */
+
+.gi-header {
+  transition: box-shadow var(--gi-motion-medium) ease;
+}
+
+/* Contextual custom cursor */
+
+.gi-cursor-ring,
+.gi-cursor-dot {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 99999;
+  will-change: transform;
+}
+
+.gi-cursor-ring {
+  width: 32px;
+  height: 32px;
+  margin: -16px 0 0 -16px;
+  border: 1px solid rgba(47, 107, 79, 0.65);
+  border-radius: 50%;
+  transition:
+    width 200ms var(--gi-spring),
+    height 200ms var(--gi-spring),
+    margin 200ms var(--gi-spring),
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+.gi-cursor-dot {
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: #2F6B4F;
+}
+
+body.gi-pointer-mode,
+body.gi-pointer-mode a,
+body.gi-pointer-mode button,
+body.gi-pointer-mode [role="button"] {
+  cursor: none !important;
+}
+
+body.gi-pointer-mode input,
+body.gi-pointer-mode textarea,
+body.gi-pointer-mode [contenteditable="true"] {
+  cursor: text !important;
+}
+
+body[data-gi-cursor="interactive"] .gi-cursor-ring {
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  background: rgba(47, 107, 79, 0.08);
+  border-color: #2F6B4F;
+}
+
+body[data-gi-cursor="drag"] .gi-cursor-ring {
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-style: dashed;
+}
+
+body[data-gi-cursor="text"] .gi-cursor-ring {
+  width: 3px;
+  height: 24px;
+  margin: -12px 0 0 -1.5px;
+  border-radius: 3px;
+  background: #2F6B4F;
+}
+
+body.gi-pointer-pressed .gi-cursor-ring {
+  background: rgba(47, 107, 79, 0.2);
+}
+
+/* Do not show the custom cursor over touch interfaces */
+
+@media (pointer: coarse), (hover: none) {
+  .gi-cursor-ring,
+  .gi-cursor-dot {
+    display: none !important;
+  }
+}
+
+/* Reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .gi-page-enter {
+    animation: none !important;
+  }
+
+  .gi-card,
+  .gi-nav-link,
+  button,
+  .gi-header,
+  .gi-cursor-ring {
+    transition: none !important;
+  }
+
+  .gi-card:hover {
+    transform: none !important;
+  }
+}
